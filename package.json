@@ -1,0 +1,15 @@
+{
+  "name": "github-mirror",
+  "version": "1.0.0",
+  "description": "GitHub 下载镜像 - Cloudflare Worker，将 github.com 替换为自定义域名即可加速下载和 git clone",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250624.0",
+    "typescript": "^5.5.0",
+    "wrangler": "^3.64.0"
+  }
+}
