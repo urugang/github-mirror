@@ -2,13 +2,19 @@ name = "github-mirror"
 main = "src/index.ts"
 compatibility_date = "2025-07-09"
 
-# 白名单 - 只允许匹配这些路径的仓库通过代理
-# 留空则允许所有仓库
-# 示例: ["/my-org/", "/my-user/"]
-WHITE_LIST = []
+# 白名单 - JSON 数组格式，只允许匹配这些路径的仓库通过代理
+# 留空 "[]" 则允许所有仓库
+# 示例: "[\"/my-org/\", \"/my-user/\"]"
+[vars]
+WHITE_LIST = "[]"
 
-# 是否开启 jsDelivr CDN 加速 blob/raw 文件（0=关闭, 1=开启）
-JSDELIVR_ENABLED = 0
+# 是否开启 jsDelivr CDN 加速 blob/raw 文件（"0"=关闭, "1"=开启）
+JSDELIVR_ENABLED = "0"
+
+# 自定义域名（需在 Cloudflare 管理 DNS）
+[[routes]]
+pattern = "github.tridactyl.dpdns.org"
+custom_domain = true
 
 [placement]
 mode = "smart"
