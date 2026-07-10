@@ -51,7 +51,7 @@ check_ip() {
   local name="$1" url="$2"
   printf '  %-45s ' "$name"
   local ip
-  ip=$(curl -sI --connect-timeout 5 --max-time 10 "$url" -o /dev/null -v 2>&1 | sed -n 's/.*Trying \([0-9.]*\).*/\1/p' | head -1)
+  ip=$(curl -4 -sI --connect-timeout 5 --max-time 10 "$url" -o /dev/null -v 2>&1 | sed -n 's/.*Trying \([0-9.]*\).*/\1/p' | head -1)
   ip="${ip:-unknown}"
   # Cloudflare IP 段: 104.x, 172.x, 188.x, 162.x, 141.x, 108.x
   if [[ "$ip" =~ ^(104\.|172\.|188\.|162\.|141\.|108\.) ]]; then
