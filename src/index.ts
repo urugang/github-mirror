@@ -1,10 +1,14 @@
 /**
  * GitHub 下载镜像 - Cloudflare Worker
  *
- * 将 github.com 替换为自定义域名即可加速下载和 git clone。
- * 只需替换域名，路径完全不变。
- *
- * 例如: https://github.tridactyl.dpdns.org/user/repo/releases/download/v1.0/file.zip
+ * │ 请求路径                         │ 后端转发                                                  │
+ * ├──────────────────────────────────┼───────────────────────────────────────────────────────────┤
+ * │ /raw/user/repo/branch/file       │ `https://raw.githubusercontent.com/user/repo/branch/file` │
+ * │ /user/repo/releases/download/... │ `https://github.com/user/repo/releases/download/...`      │
+ * │ /user/repo/archive/...           │ `https://github.com/user/repo/archive/...`                │
+ * │ /user/repo/raw/...               │ `https://github.com/user/repo/raw/...`                    │
+ * │ /user/repo/blob/...              │ 自动转 `raw` → `https://github.com/user/repo/raw/...`     │
+ * │ git clone                        │ `https://github.com/user/repo.git`                        │
  */
 
 export interface Env {
@@ -14,8 +18,6 @@ export interface Env {
 
 const GITHUB_ORIGIN = "https://github.com";
 
-// raw.githubusercontent.com 的路径前缀
-const RAW_DOMAIN_PREFIX = "/raw.githubusercontent.com/";
 const RAW_UPSTREAM = "https://raw.githubusercontent.com/";
 
 const GIT_CLONE_PATTERNS: RegExp[] = [
@@ -32,13 +34,14 @@ const DOWNLOAD_PATTERNS: RegExp[] = [
 
 const BLOB_PATTERN = /^\/[^/]+\/[^/]+\/blob\//;
 
-const RAW_DOMAIN_PATTERN = /^\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/.+/;
+// 简洁 raw 路径: /raw/user/repo/branch/file → raw.githubusercontent.com/user/repo/branch/file
+const RAW_SHORT_PATTERN = /^\/raw\/[^/]+\/[^/]+\/.+/;
 
 const ALL_ALLOWED = [
   ...GIT_CLONE_PATTERNS,
   ...DOWNLOAD_PATTERNS,
   BLOB_PATTERN,
-  RAW_DOMAIN_PATTERN,
+  RAW_SHORT_PATTERN,
 ];
 
 const PREFLIGHT_INIT: ResponseInit = {
@@ -78,8 +81,8 @@ function isRawPath(path: string): boolean {
   return /^\/[^/]+\/[^/]+\/raw\//.test(path);
 }
 
-function isRawDomainPath(path: string): boolean {
-  return RAW_DOMAIN_PATTERN.test(path);
+function isRawShortPath(path: string): boolean {
+  return RAW_SHORT_PATTERN.test(path);
 }
 
 function addCorsHeaders(headers: Headers): Headers {
@@ -93,9 +96,9 @@ function addCorsHeaders(headers: Headers): Headers {
 }
 
 function jsDelivrUrl(path: string): string {
-  if (isRawDomainPath(path)) {
+  if (isRawShortPath(path)) {
     return path
-      .replace(RAW_DOMAIN_PREFIX, "")
+      .replace(/^\/raw\//, "")
       .replace(/(?<=^[^/]+\/[^/]+)\//, "@")
       .replace(/^/, "https://cdn.jsdelivr.net/gh/");
   }
@@ -150,13 +153,13 @@ async function handleRequest(
     targetPath = targetPath.replace("/blob/", "/raw/");
   }
 
-  if (jsdelivrEnabled && (isRawPath(targetPath) || isRawDomainPath(targetPath))) {
+  if (jsdelivrEnabled && (isRawPath(targetPath) || isRawShortPath(targetPath))) {
     return Response.redirect(jsDelivrUrl(targetPath), 302);
   }
 
-  // raw.githubusercontent.com 路径 → 直接连接 raw 上游（比走 github.com 重定向更快）
-  if (isRawDomainPath(targetPath)) {
-    const targetUrl = RAW_UPSTREAM + targetPath.slice(RAW_DOMAIN_PREFIX.length) + search;
+  // /raw/user/repo/branch/file → raw.githubusercontent.com（直接连接比走 github.com 重定向更快）
+  if (isRawShortPath(targetPath)) {
+    const targetUrl = RAW_UPSTREAM + targetPath.slice("/raw/".length) + search;
     const res = await proxyRequest(targetUrl, request, true);
     return new Response(res.body, {
       status: res.status,
@@ -271,7 +274,7 @@ function landingPage(host: string): Response {
     <table style="width:100%;font-size:14px;border-collapse:collapse;">
       <tr><td style="padding:4px 0;">Release 下载</td><td style="color:#656d76;"><code>/releases/download/*</code></td></tr>
       <tr><td style="padding:4px 0;">源码打包</td><td style="color:#656d76;"><code>/archive/*</code></td></tr>
-      <tr><td style="padding:4px 0;">原始文件</td><td style="color:#656d76;"><code>/raw/*</code></td></tr>
+      <tr><td style="padding:4px 0;">原始文件</td><td style="color:#656d76;"><code>/raw/*</code>（如 <code>/raw/user/repo/branch/file</code>）</td></tr>
       <tr><td style="padding:4px 0;">文件浏览</td><td style="color:#656d76;"><code>/blob/*</code>（自动转 raw）</td></tr>
       <tr><td style="padding:4px 0;">git clone</td><td style="color:#656d76;"><code>git clone https://${host}/user/repo.git</code></td></tr>
     </table>
